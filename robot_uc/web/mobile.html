@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -8,6 +9,7 @@
     <link rel="stylesheet" href="/static/css/mobile.css">
     <script type="module" src="/static/js/mobile/mobile_main.js"></script>
 </head>
+
 <body>
     <header>
         <div class="brand">
@@ -32,14 +34,19 @@
 
     <div class="content">
         <!-- VUE MISSION ACTIVE EN DIRECT (OUVERTE AUTOMATIQUEMENT SI MISSION EN COURS OU EN PAUSE) -->
-        <div id="mobActiveMissionCard" class="card" style="display:none; border:2px solid #10b981; background:linear-gradient(160deg, rgba(6,78,59,0.55), rgba(15,23,42,0.95));">
+        <div id="mobActiveMissionCard" class="card"
+            style="display:none; border:2px solid #10b981; background:linear-gradient(160deg, rgba(6,78,59,0.55), rgba(15,23,42,0.95));">
             <div class="card-title" style="margin-bottom:8px;">
-                <span id="mobLiveMissionStatusBadge" style="color:#34d399; font-weight:900;">🟢 ROBOT EN COURS DE TRAVAIL</span>
+                <span id="mobLiveMissionStatusBadge" style="color:#34d399; font-weight:900;">🟢 ROBOT EN COURS DE
+                    TRAVAIL</span>
                 <span id="mobLiveElapsed" style="font-family:monospace; color:#f8fafc;">⏱ 00:00</span>
             </div>
-            <div id="mobLiveMissionLabel" style="font-size:14px; font-weight:900; color:#f8fafc; margin-bottom:4px;">🌿 3. Désherbage IA</div>
-            <div id="mobLiveMissionAction" style="font-size:12px; color:#a7f3d0; margin-bottom:8px;">Suivi du rang en cours...</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:10px; text-align:center;">
+            <div id="mobLiveMissionLabel" style="font-size:14px; font-weight:900; color:#f8fafc; margin-bottom:4px;">🌿
+                3. Désherbage IA</div>
+            <div id="mobLiveMissionAction" style="font-size:12px; color:#a7f3d0; margin-bottom:8px;">Suivi du rang en
+                cours...</div>
+            <div
+                style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:10px; text-align:center;">
                 <div style="background:#0b1324; border:1px solid #1e293b; border-radius:6px; padding:5px;">
                     <div style="font-size:9.5px; color:var(--text-dim);">🛤️ Rang</div>
                     <div id="mobLiveRow" style="font-size:12.5px; font-weight:800; color:#38bdf8;">1/10</div>
@@ -53,16 +60,22 @@
                     <div id="mobLivePitch" style="font-size:12.5px; font-weight:800; color:#facc15;">32.0°</div>
                 </div>
             </div>
-            <div style="width:100%; aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden; border:1px solid #1e293b; margin-bottom:10px;">
-                <img id="mobLiveCameraStream" src="/api/camera/stream" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Flux vidéo robot en cours de travail" />
+            <div
+                style="width:100%; aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden; border:1px solid #1e293b; margin-bottom:10px;">
+                <img id="mobLiveCameraStream" src="/api/camera/stream"
+                    style="width:100%; height:100%; object-fit:contain; display:block;"
+                    alt="Flux vidéo robot en cours de travail" />
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                <button id="mobBtnPauseResume" class="tab-btn" style="background:#f59e0b; color:#111827; font-weight:900;">⏸ Pause</button>
-                <button id="mobBtnAbortMission" class="tab-btn" style="background:#dc2626; color:#fff; font-weight:900;">🛑 Arrêter (STOP)</button>
+                <button id="mobBtnPauseResume" class="tab-btn"
+                    style="background:#f59e0b; color:#111827; font-weight:900;">⏸ Pause</button>
+                <button id="mobBtnAbortMission" class="tab-btn"
+                    style="background:#dc2626; color:#fff; font-weight:900;">🛑 Arrêter (STOP)</button>
             </div>
         </div>
 
-        <div id="mobCoupledLockBanner" class="card" style="display:none; background:#7f1d1d; border-color:#dc2626; color:#fee2e2; text-align:center; font-weight:800; font-size:12px;">
+        <div id="mobCoupledLockBanner" class="card"
+            style="display:none; background:#7f1d1d; border-color:#dc2626; color:#fee2e2; text-align:center; font-weight:800; font-size:12px;">
             ⏳ EN ATTENTE DE CONNEXION AU ROBOT PHYSIQUE (ESP32-S3)...
         </div>
 
@@ -75,14 +88,22 @@
                 <button id="mobBtnModeSim" class="tab-btn active-weed">🖥️ Simulation</button>
                 <button id="mobBtnModeCoupled" class="tab-btn">🤖 Couplé Robot</button>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 2fr auto; gap:6px;">
-                <select id="mobHwTransport" style="background:#121f36; color:#fff; border:1px solid #243b61; border-radius:6px; padding:6px; font-size:11px;">
-                    <option value="WIFI_HTTP">Wi-Fi HTTP</option>
-                    <option value="SOCKET_TCP_WS">Socket TCP</option>
-                    <option value="USB_UART">USB-UART</option>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                <div id="mobTransportPills" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; background:#080f1d; border:1px solid rgba(148,163,184,0.2); border-radius:12px; padding:4px;">
+                    <button type="button" class="tab-btn active-weed mob-tr-pill" data-transport="WIFI_HTTP" style="padding:9px 4px; font-size:11.5px;">📶 Wi-Fi</button>
+                    <button type="button" class="tab-btn mob-tr-pill" data-transport="SOCKET_TCP_WS" style="padding:9px 4px; font-size:11.5px;">🌐 TCP / WS</button>
+                    <button type="button" class="tab-btn mob-tr-pill" data-transport="USB_UART" style="padding:9px 4px; font-size:11.5px;">🔌 USB-UART</button>
+                </div>
+                <select id="mobHwTransport" aria-label="Canal de liaison ESP32-S3" style="display:none;">
+                    <option value="WIFI_HTTP" selected>📶 Wi-Fi HTTP (192.168.4.1)</option>
+                    <option value="SOCKET_TCP_WS">🌐 Socket TCP / WebSocket</option>
+                    <option value="USB_UART">🔌 USB-UART (/dev/ttyACM0)</option>
                 </select>
-                <input id="mobHwTarget" type="text" value="192.168.4.1" placeholder="IP/Port" style="background:#121f36; color:#fff; border:1px solid #243b61; border-radius:6px; padding:6px; font-size:11px;">
-                <button id="mobBtnConnectHw" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-weight:800; font-size:11px; cursor:pointer;">Connecter</button>
+                <div style="display:grid; grid-template-columns: 1fr auto; gap:8px;">
+                    <input id="mobHwTarget" type="text" value="192.168.4.1" placeholder="IP ou /dev/ttyACM0">
+                    <button id="mobBtnConnectHw"
+                        style="background:linear-gradient(135deg,#10b981,#059669); color:#02200c; border:none; border-radius:10px; padding:10px 16px; min-height:44px; font-weight:900; font-size:13px; cursor:pointer;">Connecter</button>
+                </div>
             </div>
         </div>
 
@@ -90,7 +111,8 @@
             <div class="card" style="margin-bottom:12px;">
                 <div class="card-title">
                     <span>👁️ Caméra IA Arachide (Couloir 46 cm)</span>
-                    <span id="hudDriveCmd" style="color:var(--accent-cyan); font-family:monospace;">DRIVE:24,0:400</span>
+                    <span id="hudDriveCmd"
+                        style="color:var(--accent-cyan); font-family:monospace;">DRIVE:24,0:400</span>
                 </div>
                 <div class="hud-canvas-container">
                     <canvas id="peanutVisionCanvas" class="hud-canvas"></canvas>
@@ -100,10 +122,14 @@
             <div class="card" style="margin-bottom:12px;">
                 <div class="card-title"><span>🛠️ Outils Désherbage</span></div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                    <button id="btnTinesDown" class="tab-btn" style="background:#1e3a5f; color:#38bdf8;">⬇️ Dents Bas (PULSE:5:50:4000)</button>
-                    <button id="btnTinesUp" class="tab-btn" style="background:#1e3a5f; color:#38bdf8;">⬆️ Dents Haut (PULSE:5:-50:4000)</button>
-                    <button id="btnTillerStart" class="tab-btn" style="background:#064e3b; color:#34d399;">⚡ Fraise Start (M6:70)</button>
-                    <button id="btnTillerStop" class="tab-btn" style="background:#450a0a; color:#f87171;">🛑 Fraise Stop (STOP:6)</button>
+                    <button id="btnTinesDown" class="tab-btn" style="background:#1e3a5f; color:#38bdf8;">⬇️ Dents Bas
+                        (PULSE:5:50:4000)</button>
+                    <button id="btnTinesUp" class="tab-btn" style="background:#1e3a5f; color:#38bdf8;">⬆️ Dents Haut
+                        (PULSE:5:-50:4000)</button>
+                    <button id="btnTillerStart" class="tab-btn" style="background:#064e3b; color:#34d399;">⚡ Fraise
+                        Start (M6:70)</button>
+                    <button id="btnTillerStop" class="tab-btn" style="background:#450a0a; color:#f87171;">🛑 Fraise Stop
+                        (STOP:6)</button>
                 </div>
             </div>
         </div>
@@ -112,8 +138,10 @@
             <div class="card" style="margin-bottom:12px;">
                 <div class="card-title"><span>🌱 Semoir Trémie Arachide (M8)</span></div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                    <button id="btnSeederPulse" class="tab-btn" style="background:#0e7490; color:#67e8f9;">🌾 Graine Suivante</button>
-                    <button class="tab-btn" style="background:#164e63; color:#a5f3fc;" onclick="wsClient.sendCommand('M8:40')">▶️ Semis Continu</button>
+                    <button id="btnSeederPulse" class="tab-btn" style="background:#0e7490; color:#67e8f9;">🌾 Graine
+                        Suivante</button>
+                    <button class="tab-btn" style="background:#164e63; color:#a5f3fc;"
+                        onclick="wsClient.sendCommand('M8:40')">▶️ Semis Continu</button>
                 </div>
             </div>
         </div>
@@ -139,7 +167,8 @@
                         <div id="mobMetricRows" style="font-size:14px; font-weight:800; color:#38bdf8;">0</div>
                     </div>
                 </div>
-                <button class="tab-btn" style="background:#0e7490; color:#67e8f9; width:100%;" onclick="wsClient.sendCommand('PULSE:8:60:400')">🌱 Impulsion Semoir M8 (400ms)</button>
+                <button class="tab-btn" style="background:#0e7490; color:#67e8f9; width:100%;"
+                    onclick="wsClient.sendCommand('PULSE:8:60:400')">🌱 Impulsion Semoir M8 (400ms)</button>
             </div>
         </div>
 
@@ -161,10 +190,13 @@
         <div class="card">
             <div class="card-title">
                 <span>📟 Console Télémétrique</span>
-                <button id="mobBtnClearConsole" style="background:none; border:none; color:var(--text-dim); font-size:10px; cursor:pointer;">🧹 Vider</button>
+                <button id="mobBtnClearConsole"
+                    style="background:none; border:none; color:var(--text-dim); font-size:10px; cursor:pointer;">🧹
+                    Vider</button>
             </div>
             <div id="mobConsoleBox" class="console-box"></div>
         </div>
     </div>
 </body>
+
 </html>

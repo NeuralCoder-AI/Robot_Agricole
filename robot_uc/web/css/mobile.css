@@ -1,97 +1,172 @@
+/* static/css/mobile.css — Interface Mobile Moderne AgriTech (Tactile & Ergonomie Parfaite) */
+
 :root {
-    --bg-dark: #070d17;
-    --bg-card: #0f192b;
-    --border: #1e3252;
-    --text-main: #f0f6fc;
-    --text-dim: #90a4ae;
-    --accent-green: #00e676;
-    --accent-cyan: #00e5ff;
-    --accent-red: #ff1744;
-    --accent-yellow: #ffd600;
+    color-scheme: dark;
+    --bg-dark: #070b14;
+    --bg-card: #0f182a;
+    --bg-surface: #0a1221;
+    --border: rgba(148, 163, 184, 0.18);
+    --text-main: #f1f5f9;
+    --text-dim: #94a3b8;
+    --accent-green: #10b981;
+    --accent-cyan: #38bdf8;
+    --accent-red: #ef4444;
+    --accent-yellow: #f59e0b;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button, .pad-btn, .tab-btn {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+input, select, textarea {
+    user-select: text;
+    -webkit-user-select: text;
+    color-scheme: dark;
+}
+
 body {
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    background: var(--bg-dark);
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at 20% 0%, #101b32 0%, #070b14 68%);
     color: var(--text-main);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
 }
+
+/* Sélecteurs mobiles XXL faciles au doigt */
+select {
+    color-scheme: dark;
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: #0b1426 !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 12px center !important;
+    background-size: 16px 16px !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(148, 163, 184, 0.30) !important;
+    border-radius: 10px !important;
+    padding: 10px 36px 10px 12px !important;
+    min-height: 44px;
+    font-size: 13.5px !important;
+    font-weight: 700;
+    outline: none;
+}
+
+select option {
+    background-color: #0f172a;
+    color: #f8fafc;
+    font-size: 14px;
+}
+
+input[type="text"], input[type="number"] {
+    min-height: 44px;
+    background: #0b1426 !important;
+    border: 1px solid rgba(148, 163, 184, 0.30) !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    color: #f8fafc !important;
+    font-size: 13.5px !important;
+    outline: none;
+}
+
 header {
-    background: #0d1627;
+    background: rgba(10, 16, 29, 0.94);
+    backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border);
-    padding: 10px 14px;
+    padding: 12px 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 50;
 }
+
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand h1 { font-size: 14px; font-weight: 900; letter-spacing: 0.4px; }
+.brand h1 { font-size: 14.5px; font-weight: 800; letter-spacing: -0.2px; }
 .brand-sub { font-size: 11px; color: var(--text-dim); }
+
 .badge {
-    padding: 5px 10px;
-    border-radius: 16px;
+    padding: 5px 11px;
+    border-radius: 999px;
     font-size: 11px;
-    font-weight: 900;
+    font-weight: 800;
 }
-.badge-estop { background: rgba(255,23,68,0.22); color: #ff5252; border: 1px solid var(--accent-red); }
-.badge-armed { background: rgba(0,230,118,0.2); color: var(--accent-green); border: 1px solid var(--accent-green); }
+.badge-estop { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.55); }
+.badge-armed { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.55); }
 
 .safety-bar {
     display: grid;
-    grid-template-columns: 2fr 1fr;
+    grid-template-columns: 1.8fr 1fr;
     gap: 8px;
-    padding: 8px 12px;
-    background: #0a1220;
+    padding: 10px 12px;
+    background: rgba(9, 15, 28, 0.92);
 }
+
 .btn-estop {
-    background: #d50000;
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
     color: #fff;
-    border: none;
-    border-radius: 10px;
-    padding: 12px;
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    border-radius: 12px;
+    padding: 13px 10px;
     font-weight: 900;
     font-size: 13px;
     cursor: pointer;
+    box-shadow: 0 6px 16px rgba(220, 38, 38, 0.28);
 }
+
 .btn-arm {
-    background: #00c853;
+    background: linear-gradient(135deg, #10b981, #059669);
     color: #02200c;
-    border: none;
-    border-radius: 10px;
-    padding: 12px;
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    border-radius: 12px;
+    padding: 13px 10px;
     font-weight: 900;
     font-size: 13px;
     cursor: pointer;
 }
 
+/* 3 onglets parfaitement alignés sur 1 seule ligne */
 .tabs-bar {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
-    padding: 0 12px 8px 12px;
-    background: #0a1220;
+    padding: 0 12px 10px 12px;
+    background: rgba(9, 15, 28, 0.92);
+    border-bottom: 1px solid var(--border);
 }
+
 .tab-btn {
     background: #121f36;
-    color: var(--text-dim);
-    border: 1px solid #243b61;
-    border-radius: 10px;
-    padding: 12px 8px;
-    font-weight: 900;
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 11px;
+    padding: 11px 8px;
+    font-weight: 800;
     font-size: 12px;
     cursor: pointer;
+    transition: all 0.16s ease;
 }
+
 .tab-btn.active-weed {
-    background: var(--accent-green);
-    color: #021c10;
-    border-color: var(--accent-green);
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #02200c;
+    border-color: #34d399;
 }
+
 .tab-btn.active-seed {
-    background: var(--accent-cyan);
-    color: #021c27;
-    border-color: var(--accent-cyan);
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #041226;
+    border-color: #7dd3fc;
 }
 
 .content {
@@ -102,19 +177,22 @@ header {
     gap: 12px;
     overflow-y: auto;
 }
+
 .card {
-    background: var(--bg-card);
+    background: linear-gradient(160deg, rgba(17, 27, 46, 0.94), rgba(11, 18, 33, 0.96));
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px;
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
+
 .card-title {
     font-size: 12px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--text-dim);
-    margin-bottom: 8px;
+    letter-spacing: 0.45px;
+    color: #94a3b8;
+    margin-bottom: 10px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -124,42 +202,49 @@ header {
     width: 100%;
     aspect-ratio: 16/9;
     background: #000;
-    border-radius: 8px;
+    border-radius: 12px;
     overflow: hidden;
     position: relative;
-    border: 1px solid #1e3252;
+    border: 1px solid rgba(148, 163, 184, 0.2);
 }
 .hud-canvas { width: 100%; height: 100%; display: block; }
 
 .pad-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    max-width: 280px;
+    gap: 10px;
+    max-width: 270px;
     margin: 0 auto;
 }
+
 .pad-btn {
     aspect-ratio: 1;
-    background: #15233d;
-    border: 1px solid #264372;
-    border-radius: 12px;
-    color: #fff;
-    font-size: 20px;
+    background: linear-gradient(150deg, #182742, #101b30);
+    border: 1px solid rgba(148, 163, 184, 0.26);
+    border-radius: 16px;
+    color: #f8fafc;
+    font-size: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+    transition: transform 0.1s ease, background 0.12s ease;
 }
-.pad-btn:active { background: #00e5ff; color: #021c27; }
+
+.pad-btn:active {
+    background: #10b981;
+    color: #02200c;
+    transform: scale(0.95);
+}
 
 .console-box {
-    background: #030710;
-    border: 1px solid #152238;
-    border-radius: 8px;
-    padding: 8px;
-    font-family: Consolas, monospace;
-    font-size: 11px;
-    height: 110px;
+    background: #050a14;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 10px;
+    padding: 9px;
+    font-family: Consolas, 'Fira Code', monospace;
+    font-size: 11.5px;
+    height: 120px;
     overflow-y: auto;
 }
-

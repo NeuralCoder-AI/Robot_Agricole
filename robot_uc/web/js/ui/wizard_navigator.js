@@ -86,9 +86,9 @@ export class WizardNavigator {
                         <p id="wizardStepSubtitle">Préparez le robot physique avant de lancer une mission agricole</p>
                     </div>
                     <div class="wizard-steps-indicator">
-                        <div class="wizard-step-dot" id="wizardDot1" title="Étape 1 : Connexion Robot & Calibration"></div>
-                        <div class="wizard-step-dot" id="wizardDot2" title="Étape 2 : Réglage & Calibration Caméra"></div>
-                        <div class="wizard-step-dot" id="wizardDot3" title="Étape 3 : Menu Principal Missions"></div>
+                        <div class="wizard-step-dot" id="wizardDot1" title="Étape 1 : Connexion Robot & Calibration">1. Robot</div>
+                        <div class="wizard-step-dot" id="wizardDot2" title="Étape 2 : Réglage & Calibration Caméra">2. Caméra</div>
+                        <div class="wizard-step-dot" id="wizardDot3" title="Étape 3 : Menu Principal Missions">3. Missions</div>
                     </div>
                 </div>
 
@@ -218,19 +218,22 @@ export class WizardNavigator {
 
             body.innerHTML = `
                 <div class="hw-connection-panel">
-                    <div style="display:grid; grid-template-columns: 1fr 2fr; gap: 16px;">
-                        <div class="hw-connection-field">
-                            <label>Liaison Matérielle</label>
-                            <select id="wizHwTransport">
-                                <option value="USB_UART">USB-UART Série (/dev/ttyACM0 ou /dev/ttyUSB0)</option>
-                                <option value="WIFI_HTTP">Wi-Fi HTTP (Serveur ESP32 192.168.4.1)</option>
-                                <option value="SOCKET_TCP_WS">Socket TCP / WebSocket</option>
-                            </select>
+                    <div class="hw-connection-field">
+                        <label>Liaison Matérielle ESP32-S3 (clic direct)</label>
+                        <div class="wiz-segmented" id="wizHwTransportPills">
+                            <button type="button" class="wiz-seg-btn active" data-transport="USB_UART">🔌 USB-UART (115 200)</button>
+                            <button type="button" class="wiz-seg-btn" data-transport="WIFI_HTTP">📶 Wi-Fi (192.168.4.1)</button>
+                            <button type="button" class="wiz-seg-btn" data-transport="SOCKET_TCP_WS">🌐 Socket TCP / WS</button>
                         </div>
-                        <div class="hw-connection-field">
-                            <label>Cible (Port Série ou IP:Port)</label>
-                            <input type="text" id="wizHwTarget" value="/dev/ttyACM0" placeholder="/dev/ttyACM0, /dev/ttyUSB0 ou 192.168.4.1">
-                        </div>
+                        <select id="wizHwTransport" style="display:none;">
+                            <option value="USB_UART" selected>USB-UART Série (/dev/ttyACM0 ou /dev/ttyUSB0)</option>
+                            <option value="WIFI_HTTP">Wi-Fi HTTP (Serveur ESP32 192.168.4.1)</option>
+                            <option value="SOCKET_TCP_WS">Socket TCP / WebSocket</option>
+                        </select>
+                    </div>
+                    <div class="hw-connection-field">
+                        <label>Cible (Port Série ou IP:Port)</label>
+                        <input type="text" id="wizHwTarget" value="/dev/ttyACM0" placeholder="/dev/ttyACM0, /dev/ttyUSB0 ou 192.168.4.1">
                     </div>
 
                     <div style="display:flex; gap:10px; margin-top:8px;">
@@ -267,15 +270,23 @@ export class WizardNavigator {
 
             const transportSelect = document.getElementById('wizHwTransport');
             const targetInput = document.getElementById('wizHwTarget');
-            transportSelect.onchange = () => {
-                if (transportSelect.value === 'USB_UART') {
+            const applyStep2Transport = (val) => {
+                transportSelect.value = val;
+                document.querySelectorAll('#wizHwTransportPills .wiz-seg-btn').forEach((b) => {
+                    b.classList.toggle('active', b.getAttribute('data-transport') === val);
+                });
+                if (val === 'USB_UART') {
                     targetInput.value = '/dev/ttyACM0';
-                } else if (transportSelect.value === 'SOCKET_TCP_WS') {
+                } else if (val === 'SOCKET_TCP_WS') {
                     targetInput.value = '192.168.4.1:80';
                 } else {
                     targetInput.value = '192.168.4.1';
                 }
             };
+            document.querySelectorAll('#wizHwTransportPills .wiz-seg-btn').forEach((btn) => {
+                btn.onclick = () => applyStep2Transport(btn.getAttribute('data-transport'));
+            });
+            transportSelect.onchange = () => applyStep2Transport(transportSelect.value);
 
             const testBtn = document.getElementById('btnWizTestHw');
             const continueBtn = document.getElementById('btnWizContinueToStep3');
@@ -338,13 +349,13 @@ export class WizardNavigator {
                             <div class="wizard-card-icon">🌱</div>
                             <div class="wizard-card-title">
                                 <span>🌱 1. Semence Initiale</span>
-                                <span class="wizard-card-tag" style="color:#00e5ff; border-color:#00e5ff; background:rgba(0,229,255,0.12);">Semoir M8 • 46 cm</span>
+                                <span class="wizard-card-tag" style="color:#38bdf8; border-color:rgba(56,189,248,0.45); background:rgba(56,189,248,0.12);">Semoir M8 • 46 cm</span>
                             </div>
                             <div class="wizard-card-desc">
                                 Parcelle de terre vierge. Les 2 tuyaux de semence arrière M8 (-23 cm et +23 cm) déposent 2 rangées simultanées écartées de 46 cm avec évitement d'obstacles actif.
                             </div>
                         </div>
-                        <div style="color: #00e5ff; font-weight: 700; font-size: 13px;">Ouvrir 1. Semence Initiale ➔</div>
+                        <div style="color: #38bdf8; font-weight: 700; font-size: 13px;">Ouvrir 1. Semence Initiale ➔</div>
                     </div>
 
                     <!-- Carte 2 : Révision Semence -->
@@ -448,32 +459,37 @@ export class WizardNavigator {
 
         body.innerHTML = `
             <div class="hw-connection-panel">
-                <div style="display:grid; grid-template-columns: 1fr 1.6fr; gap: 14px;">
-                    <div class="hw-connection-field">
-                        <label>Canal de Liaison ESP32-S3</label>
-                        <select id="wizUcTransport">
-                            <option value="USB_UART" selected>🔌 USB-UART Série (115 200 bauds)</option>
-                            <option value="WIFI_HTTP">📶 Wi-Fi HTTP (192.168.4.1)</option>
-                            <option value="SOCKET_TCP_WS">🌐 Socket TCP / WebSocket</option>
-                        </select>
+                <div class="hw-connection-field">
+                    <label>1. Canal de Liaison ESP32-S3 (clic direct)</label>
+                    <div class="wiz-segmented" id="wizUcTransportPills">
+                        <button type="button" class="wiz-seg-btn active" data-transport="USB_UART">🔌 USB-UART (115 200)</button>
+                        <button type="button" class="wiz-seg-btn" data-transport="WIFI_HTTP">📶 Wi-Fi (192.168.4.1)</button>
+                        <button type="button" class="wiz-seg-btn" data-transport="SOCKET_TCP_WS">🌐 Socket TCP / WS</button>
                     </div>
-                    <div class="hw-connection-field">
-                        <label>Port Série Détecté (/dev/ttyACM* / /dev/ttyUSB*) ou IP ESP32</label>
-                        <div style="display:flex; gap:6px;">
-                            <select id="wizUcPortSelect" style="flex:1;">
-                                <option value="/dev/ttyACM0">/dev/ttyACM0 (Scan en cours...)</option>
-                            </select>
-                            <input type="text" id="wizUcTargetInput" value="/dev/ttyACM0" placeholder="/dev/ttyACM0 ou 192.168.4.1" style="flex:1;">
-                            <button type="button" class="btn-wizard-back" id="btnWizUcScanPorts" style="padding:8px 12px;" title="Scanner les ports USB">🔄</button>
-                        </div>
-                    </div>
+                    <select id="wizUcTransport" style="display:none;">
+                        <option value="USB_UART" selected>USB-UART Série (115 200 bauds)</option>
+                        <option value="WIFI_HTTP">Wi-Fi HTTP (192.168.4.1)</option>
+                        <option value="SOCKET_TCP_WS">Socket TCP / WebSocket</option>
+                    </select>
                 </div>
 
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
+                <div class="hw-connection-field">
+                    <label>2. Port Série Détecté (/dev/ttyACM* / /dev/ttyUSB*) ou Adresse IP ESP32</label>
+                    <div style="display:grid; grid-template-columns: 1.15fr 1fr auto; gap:8px; align-items:center;">
+                        <select id="wizUcPortSelect">
+                            <option value="/dev/ttyACM0">/dev/ttyACM0 (Scan en cours...)</option>
+                        </select>
+                        <input type="text" id="wizUcTargetInput" value="/dev/ttyACM0" placeholder="/dev/ttyACM0 ou 192.168.4.1">
+                        <button type="button" class="btn-wizard-back" id="btnWizUcScanPorts" style="padding:10px 14px; min-height:42px;" title="Scanner les ports USB">🔄 Scanner</button>
+                    </div>
+                    <div id="wizUcPortChips" class="wiz-quick-chips"></div>
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
                     <button type="button" class="btn-wizard-next" id="btnWizUcConnectVerify" style="flex:2; min-width:240px;">
                         ⚡ Connecter &amp; Vérifier (PING → PONG, VER, STATUS)
                     </button>
-                    <button type="button" class="btn-wizard-back" id="btnWizUcOpenCalibration" style="flex:1.4; min-width:220px; border-color:#f59e0b; color:#fde68a; background:rgba(245,158,11,0.12); font-weight:800;">
+                    <button type="button" class="btn-wizard-back" id="btnWizUcOpenCalibration" style="flex:1.4; min-width:220px; border-color:rgba(245,158,11,0.55); color:#fde68a; background:rgba(245,158,11,0.12); font-weight:800;">
                         ⚙️ Réglage Logique Déplacement &amp; Calibration NVS (M1–M8)
                     </button>
                 </div>
@@ -526,26 +542,41 @@ export class WizardNavigator {
                 if (!res.ok) return;
                 const data = await res.json();
                 const ports = Array.isArray(data.ports) ? data.ports : [];
+                const chipsEl = document.getElementById('wizUcPortChips');
                 if (!portSel) return;
                 portSel.innerHTML = '';
+                if (chipsEl) chipsEl.innerHTML = '';
                 if (ports.length === 0) {
                     const opt = document.createElement('option');
                     opt.value = '/dev/ttyACM0';
                     opt.textContent = '/dev/ttyACM0 (aucun port série détecté)';
                     portSel.appendChild(opt);
                 } else {
-                    ports.forEach((p) => {
+                    ports.forEach((p, idx) => {
                         const opt = document.createElement('option');
                         opt.value = p.device;
                         opt.textContent = `${p.device} (${p.description || 'UART'})`;
                         portSel.appendChild(opt);
+                        if (chipsEl) {
+                            const chip = document.createElement('button');
+                            chip.type = 'button';
+                            chip.className = 'wiz-chip-btn' + (idx === 0 ? ' active' : '');
+                            chip.textContent = `🔌 ${p.device}`;
+                            chip.onclick = () => {
+                                portSel.value = p.device;
+                                targetInp.value = p.device;
+                                chipsEl.querySelectorAll('.wiz-chip-btn').forEach(c => c.classList.remove('active'));
+                                chip.classList.add('active');
+                            };
+                            chipsEl.appendChild(chip);
+                        }
                     });
                     if (transportEl.value === 'USB_UART') {
                         portSel.value = ports[0].device;
                         targetInp.value = ports[0].device;
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
         };
 
         const syncCurrentHwStatus = async () => {
@@ -564,24 +595,38 @@ export class WizardNavigator {
                         verifyBox.innerText = `VER: ${hw.firmware_ver || 'ESP32-S3 v2.1'} | ARMED=${hw.armed ? 1 : 0} | Liaison active et vérifiée.`;
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
         };
+
+        const applyTransportChoice = (val) => {
+            transportEl.value = val;
+            const chipsEl = document.getElementById('wizUcPortChips');
+            document.querySelectorAll('#wizUcTransportPills .wiz-seg-btn').forEach((b) => {
+                b.classList.toggle('active', b.getAttribute('data-transport') === val);
+            });
+            if (val === 'USB_UART') {
+                portSel.style.display = '';
+                if (chipsEl) chipsEl.style.display = 'flex';
+                targetInp.value = portSel.value || '/dev/ttyACM0';
+            } else if (val === 'WIFI_HTTP') {
+                portSel.style.display = 'none';
+                if (chipsEl) chipsEl.style.display = 'none';
+                targetInp.value = '192.168.4.1';
+            } else {
+                portSel.style.display = 'none';
+                if (chipsEl) chipsEl.style.display = 'none';
+                targetInp.value = '192.168.4.1:80';
+            }
+        };
+
+        document.querySelectorAll('#wizUcTransportPills .wiz-seg-btn').forEach((btn) => {
+            btn.onclick = () => applyTransportChoice(btn.getAttribute('data-transport'));
+        });
 
         portSel.onchange = () => {
             if (portSel.value) targetInp.value = portSel.value;
         };
-        transportEl.onchange = () => {
-            if (transportEl.value === 'USB_UART') {
-                portSel.style.display = '';
-                targetInp.value = portSel.value || '/dev/ttyACM0';
-            } else if (transportEl.value === 'WIFI_HTTP') {
-                portSel.style.display = 'none';
-                targetInp.value = '192.168.4.1';
-            } else {
-                portSel.style.display = 'none';
-                targetInp.value = '192.168.4.1:80';
-            }
-        };
+        transportEl.onchange = () => applyTransportChoice(transportEl.value);
         scanBtn.onclick = scanPorts;
 
         document.getElementById('btnWizUcOpenCalibration').onclick = () => {
@@ -667,13 +712,14 @@ export class WizardNavigator {
                 <div class="hw-connection-panel" style="padding:16px;">
                     <div class="hw-connection-field">
                         <label>Périphérique Vidéo USB (HP t530 : /dev/video0 prioritaire)</label>
-                        <div style="display:flex; gap:6px;">
+                        <div style="display:flex; gap:6px; align-items:center;">
                             <select id="wizCamDeviceSelect" style="flex:1;">
                                 <option value="0">/dev/video0 (Scan en cours...)</option>
                             </select>
-                            <button type="button" class="btn-wizard-back" id="btnWizCamScan" style="padding:8px 10px;" title="Scanner caméras">🔄</button>
-                            <button type="button" class="btn-wizard-next" id="btnWizCamConnect" style="padding:8px 12px; font-size:12px;">⚡ Connecter</button>
+                            <button type="button" class="btn-wizard-back" id="btnWizCamScan" style="padding:10px 12px; min-height:42px;" title="Scanner caméras">🔄</button>
+                            <button type="button" class="btn-wizard-next" id="btnWizCamConnect" style="padding:10px 14px; min-height:42px; font-size:12.5px;">⚡ Connecter</button>
                         </div>
+                        <div id="wizCamDeviceChips" class="wiz-quick-chips"></div>
                     </div>
 
                     <div id="wizCamStatusLine" style="margin-bottom:12px; padding:8px 10px; border-radius:8px; background:rgba(15,23,42,0.8); border:1px solid #334155; font-size:11.5px; color:#cbd5e1; font-weight:700;">
@@ -683,27 +729,33 @@ export class WizardNavigator {
                     <div class="hw-connection-field" style="margin-bottom:10px;">
                         <label>Mode de Réglage de l'Angle d'Inclinaison (<code>camera_pitch_deg</code>)</label>
                         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
-                            <label style="display:flex; align-items:center; gap:6px; background:#0b1526; border:1px solid #243b61; border-radius:8px; padding:9px 10px; cursor:pointer; margin:0;">
-                                <input type="radio" name="wizPitchMode" id="wizPitchModeManual" value="manual" style="width:auto; accent-color:#00e5ff;">
-                                <span style="font-size:12px; color:#f8fafc;">📐 Angle Manuel</span>
+                            <label id="wizPitchCardManual" style="display:flex; align-items:center; gap:8px; background:#0b1526; border:1.5px solid rgba(148,163,184,0.24); border-radius:10px; padding:10px 12px; cursor:pointer; margin:0; transition:all 0.18s ease;">
+                                <input type="radio" name="wizPitchMode" id="wizPitchModeManual" value="manual" style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;">
+                                <span style="font-size:12.5px; font-weight:700; color:#f8fafc;">📐 Angle Manuel</span>
                             </label>
-                            <label style="display:flex; align-items:center; gap:6px; background:#0b1526; border:1px solid #243b61; border-radius:8px; padding:9px 10px; cursor:pointer; margin:0;">
-                                <input type="radio" name="wizPitchMode" id="wizPitchModeAuto" value="auto" checked style="width:auto; accent-color:#10b981;">
-                                <span style="font-size:12px; color:#f8fafc;">🎯 Calcul Automatique</span>
+                            <label id="wizPitchCardAuto" style="display:flex; align-items:center; gap:8px; background:rgba(16,185,129,0.14); border:1.5px solid #10b981; border-radius:10px; padding:10px 12px; cursor:pointer; margin:0; transition:all 0.18s ease;">
+                                <input type="radio" name="wizPitchMode" id="wizPitchModeAuto" value="auto" checked style="width:16px; height:16px; accent-color:#10b981; cursor:pointer;">
+                                <span style="font-size:12.5px; font-weight:700; color:#f8fafc;">🎯 Calcul Automatique</span>
                             </label>
                         </div>
                     </div>
 
                     <!-- ZONE ANGLE MANUEL -->
-                    <div id="wizManualPitchBox" style="padding:10px 12px; border-radius:8px; background:#07101f; border:1px solid #1e3a5f; margin-bottom:10px;">
+                    <div id="wizManualPitchBox" style="padding:11px 13px; border-radius:10px; background:#07101f; border:1px solid rgba(56,189,248,0.28); margin-bottom:10px; transition:opacity 0.18s ease;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <span style="font-size:12px; color:#cbd5e1; font-weight:600;">Angle d'inclinaison (5° – 80°)</span>
+                            <span style="font-size:12px; color:#cbd5e1; font-weight:700;">Angle d'inclinaison (5° – 80°)</span>
                             <div style="display:flex; align-items:center; gap:4px;">
-                                <input type="number" id="wizCamPitchInput" min="5" max="80" step="0.5" value="32" style="width:72px; padding:5px 8px; text-align:right; font-family:monospace;">
-                                <span style="font-size:12px; color:#00e5ff; font-weight:800;">°</span>
+                                <input type="number" id="wizCamPitchInput" min="5" max="80" step="0.5" value="32" style="width:76px; padding:5px 8px; text-align:right; font-family:monospace; min-height:34px;">
+                                <span style="font-size:12px; color:#38bdf8; font-weight:800;">°</span>
                             </div>
                         </div>
-                        <input type="range" id="wizCamPitchSlider" min="5" max="80" step="0.5" value="32" style="width:100%; accent-color:#00e5ff; cursor:pointer;">
+                        <input type="range" id="wizCamPitchSlider" min="5" max="80" step="0.5" value="32" style="width:100%; accent-color:#38bdf8; cursor:pointer;">
+                        <div class="wiz-quick-chips" id="wizPitchPresets" style="margin-top:8px;">
+                            <button type="button" class="wiz-chip-btn" data-pitch="25">25° (Loin)</button>
+                            <button type="button" class="wiz-chip-btn active" data-pitch="32">32° (Standard)</button>
+                            <button type="button" class="wiz-chip-btn" data-pitch="40">40° (Proche)</button>
+                            <button type="button" class="wiz-chip-btn" data-pitch="48">48° (Plongeant)</button>
+                        </div>
                     </div>
 
                     <!-- ZONE CALCUL AUTOMATIQUE -->
@@ -771,13 +823,38 @@ export class WizardNavigator {
 
         const updateAngleModeUI = () => {
             const isAuto = Boolean(radioAuto && radioAuto.checked);
-            if (manualBox) manualBox.style.opacity = isAuto ? '0.6' : '1.0';
-            if (autoBox) autoBox.style.opacity = isAuto ? '1.0' : '0.65';
+            const cardManual = document.getElementById('wizPitchCardManual');
+            const cardAuto = document.getElementById('wizPitchCardAuto');
+            if (cardManual) {
+                cardManual.style.borderColor = isAuto ? 'rgba(148,163,184,0.22)' : '#38bdf8';
+                cardManual.style.background = isAuto ? '#0b1526' : 'rgba(56,189,248,0.14)';
+            }
+            if (cardAuto) {
+                cardAuto.style.borderColor = isAuto ? '#10b981' : 'rgba(148,163,184,0.22)';
+                cardAuto.style.background = isAuto ? 'rgba(16,185,129,0.14)' : '#0b1526';
+            }
+            if (manualBox) manualBox.style.opacity = isAuto ? '0.68' : '1.0';
+            if (autoBox) autoBox.style.opacity = isAuto ? '1.0' : '0.68';
             const pVal = parseFloat(pitchInp.value) || 32.0;
             const hVal = parseFloat(heightInp.value) || 0.90;
+            document.querySelectorAll('#wizPitchPresets .wiz-chip-btn').forEach((btn) => {
+                const targetP = parseFloat(btn.getAttribute('data-pitch'));
+                btn.classList.toggle('active', Math.abs(targetP - pVal) < 0.6);
+            });
             if (angleChip) angleChip.textContent = `${pVal.toFixed(1)}° (${isAuto ? 'Auto' : 'Manuel'}) • H=${hVal.toFixed(2)}m`;
             if (computedBadge) computedBadge.textContent = `📐 Angle actif : ${pVal.toFixed(1)}° (${isAuto ? 'Auto' : 'Manuel'}) • H=${hVal.toFixed(2)} m`;
         };
+
+        document.querySelectorAll('#wizPitchPresets .wiz-chip-btn').forEach((btn) => {
+            btn.onclick = () => {
+                const p = parseFloat(btn.getAttribute('data-pitch')) || 32.0;
+                pitchInp.value = p.toFixed(1);
+                pitchSlider.value = p.toFixed(1);
+                radioManual.checked = true;
+                radioAuto.checked = false;
+                persistCameraAngleLive();
+            };
+        });
 
         const persistCameraAngleLive = async () => {
             const isAuto = Boolean(radioAuto && radioAuto.checked);
@@ -807,7 +884,7 @@ export class WizardNavigator {
                         }),
                     }),
                 ]);
-            } catch (_) {}
+            } catch (_) { }
         };
 
         const loadDevicesAndConfig = async () => {
@@ -820,12 +897,26 @@ export class WizardNavigator {
                 if (devRes.ok) {
                     const dJson = await devRes.json();
                     const devs = Array.isArray(dJson.devices) ? dJson.devices : [];
+                    const camChipsEl = document.getElementById('wizCamDeviceChips');
                     devSel.innerHTML = '';
-                    devs.forEach((d) => {
+                    if (camChipsEl) camChipsEl.innerHTML = '';
+                    devs.forEach((d, idx) => {
                         const opt = document.createElement('option');
                         opt.value = d.index;
                         opt.textContent = d.name;
                         devSel.appendChild(opt);
+                        if (camChipsEl) {
+                            const chip = document.createElement('button');
+                            chip.type = 'button';
+                            chip.className = 'wiz-chip-btn' + (idx === 0 ? ' active' : '');
+                            chip.textContent = `📷 ${d.path || '/dev/video' + d.index}`;
+                            chip.onclick = () => {
+                                devSel.value = String(d.index);
+                                camChipsEl.querySelectorAll('.wiz-chip-btn').forEach(c => c.classList.remove('active'));
+                                chip.classList.add('active');
+                            };
+                            camChipsEl.appendChild(chip);
+                        }
                     });
                 }
                 if (specRes.ok) {
@@ -859,7 +950,7 @@ export class WizardNavigator {
                         statusLine.textContent = `🔴 Caméra non connectée — Cliquez sur « ⚡ Connecter »`;
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
         };
 
         pitchSlider.oninput = () => {

@@ -90,6 +90,31 @@ export function initMobileMissions() {
         });
     }
 
+    // Sélecteur de canal tactile (pilules 1-clic synchronisées avec #mobHwTransport)
+    const trSelect = document.getElementById("mobHwTransport");
+    const targetInput = document.getElementById("mobHwTarget");
+    const trPills = document.querySelectorAll("#mobTransportPills .mob-tr-pill");
+    const applyMobileTransport = (val) => {
+        if (trSelect) trSelect.value = val;
+        trPills.forEach((btn) => {
+            const active = btn.getAttribute("data-transport") === val;
+            btn.classList.toggle("active-weed", active);
+        });
+        if (targetInput) {
+            if (val === "USB_UART" && (!targetInput.value || targetInput.value.startsWith("192.168."))) {
+                targetInput.value = "/dev/ttyACM0";
+            } else if (val !== "USB_UART" && (!targetInput.value || targetInput.value.startsWith("/dev/"))) {
+                targetInput.value = "192.168.4.1";
+            }
+        }
+    };
+    trPills.forEach((btn) => {
+        btn.addEventListener("click", () => applyMobileTransport(btn.getAttribute("data-transport")));
+    });
+    if (trSelect) {
+        trSelect.addEventListener("change", () => applyMobileTransport(trSelect.value));
+    }
+
     if (btnConnectHw) {
         btnConnectHw.addEventListener("click", () => {
             if (isLockedByActiveMission()) return;
