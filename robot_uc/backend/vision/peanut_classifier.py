@@ -1,14 +1,15 @@
 """backend/vision/peanut_classifier.py
-Classificateur IA Pré-entraîné Hors-Ligne — Détection Binaire Stricte :
-  [0] Arachide (Arachis hypogaea)  vs  [1] Sol Nu — Fin de ligne d'arachide
+Classificateur IA Pré-entraîné Hors-Ligne — Modèle 3 Classes Niger :
+  [0] arachide       : Arachide (Arachis hypogaea)
+  [1] sol_nu         : Sol nu (tous sols agricoles du Niger — fin de ligne)
+  [2] autres_plantes : Adventices et autres cultures sahéliennes (mil, sorgho, niébé, cram-cram, striga...)
 
 Chaîne de modèles embarquables hors-ligne sur l'Unité Centrale (`ROBOT_UC`) :
 1. Niveau 1A (poids pré-entraînés dans `backend/models/`) :
-   - Réseau MobileNetV3-Small ONNX binaire via OpenCV DNN (`backend/models/mobilenetv3_peanut.onnx`)
+   - Réseau MobileNetV3-Small ONNX 3 classes via OpenCV DNN (`backend/models/mobilenetv3_peanut.onnx`)
+   - Rétro-compatible automatiquement si un modèle ONNX 2 classes est chargé
    - YOLOv8n/v11 optionnel (`backend/models/yolo_peanut_pretrained.pt`) si Ultralytics disponible
-2. Niveau 1B (Repli automatique 100% CPU OpenCV ExG + Contours foliaires si modèle absent) :
-   Segmente le feuillage chlorophyllien (Excess Green + HSV) et valide la présence de
-   plants d'arachide vs sol nu / fin de rang.
+2. Niveau 1B (Repli automatique 100% CPU OpenCV ExG + Contours foliaires si modèle absent).
 """
 
 import logging
@@ -32,12 +33,17 @@ except Exception:
     ULTRALYTICS_AVAILABLE = False
 
 
+CLASS_PEANUT = "arachide"
+CLASS_BARE_SOIL = "sol_nu"
+CLASS_OTHER_PLANTS = "autres_plantes"
+
 SPECIES_PEANUT = "Arachide détectée"
 SPECIES_BARE_SOIL = "Sol Nu — Fin de ligne d'arachide"
+SPECIES_OTHER_PLANTS = "Adventice / Autre plante détectée"
 
 
 class PeanutPlantClassifier:
-    """Classificateur binaire hors-ligne : Arachide (Arachis hypogaea) vs Sol Nu."""
+    """Classificateur 3 classes hors-ligne : Arachide vs Sol Nu vs Autres plantes/adventices."""
 
     def __init__(
         self,
@@ -55,7 +61,8 @@ class PeanutPlantClassifier:
         self.yolo_model: Optional[Any] = None
         self.onnx_net: Optional[Any] = None
         self.onnx_loaded: bool = False
-        self.model_backend: str = "BinaryPeanutExG-Arachis-v2"
+        self.num_classes: int = 3
+        self.model_backend: str = "PeanutExG-Arachis-v3"
 
         self._try_load_pretrained_weights()
 
@@ -66,8 +73,17 @@ class PeanutPlantClassifier:
                 self.onnx_net = cv2.dnn.readNetFromONNX(str(self.onnx_weights_path))
                 self.onnx_loaded = self.onnx_net is not None and not self.onnx_net.empty()
                 if self.onnx_loaded:
-                    self.model_backend = f"MobileNetV3-Small-ONNX ({self.onnx_weights_path.name})"
-                    logger.info("✅ Modèle MobileNetV3-Small ONNX Arachide chargé : %s", self.onnx_weights_path)
+                    # Détecter dynamiquement 2 ou 3 classes via une passe rapide sur image vide
+                    probe = np.zeros((1, 3, 224, 224), dtype=np.float32)
+                    self.onnx_net.setInput(probe)
+                    out_probe = self.onnx_net.forward().flatten()
+                    self.num_classes = 3 if len(out_probe) >= 3 else 2
+                    self.model_backend = f"MobileNetV3-Small-ONNX-{self.num_classes}cls ({self.onnx_weights_path.name})"
+                    logger.info(
+                        "✅ Modèle MobileNetV3-Small ONNX (%d classes) chargé : %s",
+                        self.num_classes,
+                        self.onnx_weights_path,
+                    )
             except Exception as e:
                 self.onnx_net = None
                 self.onnx_loaded = False
@@ -143,10 +159,14 @@ class PeanutPlantClassifier:
         return {"veg_ratio": round(veg_ratio, 4), "exg_score": round(exg_score, 4), "has_foliage": valid_area >= 16.0}
 
     def _score_single_crop(self, crop_bgr: np.ndarray) -> Dict[str, Any]:
-        """Analyse binaire d'une vignette : Arachide détectée vs Sol Nu — Fin de ligne d'arachide."""
+        """Analyse 3 classes d'une vignette : arachide / sol_nu / autres_plantes."""
         if crop_bgr is None or not isinstance(crop_bgr, np.ndarray) or crop_bgr.size == 0:
             return {
+                "predicted_class": CLASS_BARE_SOIL,
+                "class_probabilities": {CLASS_PEANUT: 0.0, CLASS_BARE_SOIL: 1.0, CLASS_OTHER_PLANTS: 0.0},
                 "is_peanut": False,
+                "is_bare_soil": True,
+                "is_other_plant": False,
                 "peanut_confidence": 0.0,
                 "label": SPECIES_BARE_SOIL,
                 "vegetation_ratio": 0.0,
@@ -157,10 +177,25 @@ class PeanutPlantClassifier:
             pred = dict(self.custom_predictor(crop_bgr))
             conf = float(pred.get("peanut_confidence", 0.0))
             is_p = bool(pred.get("is_peanut", conf >= self.confidence_threshold))
+            p_cls = str(pred.get("predicted_class", CLASS_PEANUT if is_p else CLASS_BARE_SOIL))
+            probs_dict = pred.get("class_probabilities") or {
+                CLASS_PEANUT: round(conf, 4),
+                CLASS_BARE_SOIL: round(0.0 if is_p else (1.0 - conf), 4),
+                CLASS_OTHER_PLANTS: 0.0,
+            }
+            lbl = (
+                SPECIES_PEANUT
+                if p_cls == CLASS_PEANUT
+                else (SPECIES_OTHER_PLANTS if p_cls == CLASS_OTHER_PLANTS else SPECIES_BARE_SOIL)
+            )
             return {
+                "predicted_class": p_cls,
+                "class_probabilities": probs_dict,
                 "is_peanut": is_p,
+                "is_bare_soil": p_cls == CLASS_BARE_SOIL,
+                "is_other_plant": p_cls == CLASS_OTHER_PLANTS,
                 "peanut_confidence": round(conf, 4),
-                "label": SPECIES_PEANUT if is_p else SPECIES_BARE_SOIL,
+                "label": lbl,
                 "vegetation_ratio": float(pred.get("vegetation_ratio", 0.5 if is_p else 0.0)),
             }
 
@@ -168,7 +203,7 @@ class PeanutPlantClassifier:
         veg_ratio = float(foliage["veg_ratio"])
         exg_score = float(foliage["exg_score"])
 
-        # Niveau 1A-1 : Ultralytics YOLO binaire optionnel si chargé
+        # Niveau 1A-1 : Ultralytics YOLO optionnel si chargé (et ONNX absent)
         if self.yolo_model is not None and not self.onnx_loaded:
             try:
                 results = self.yolo_model.predict(crop_bgr, verbose=False, imgsz=224)
@@ -181,16 +216,25 @@ class PeanutPlantClassifier:
                         cls_name = str(names.get(top_idx, "")).lower()
                         is_p = ("peanut" in cls_name or "arachid" in cls_name) and top_conf >= self.confidence_threshold
                         conf = round(top_conf if is_p else 1.0 - top_conf, 4)
+                        p_cls = CLASS_PEANUT if is_p else (CLASS_OTHER_PLANTS if foliage["has_foliage"] else CLASS_BARE_SOIL)
                         return {
+                            "predicted_class": p_cls,
+                            "class_probabilities": {
+                                CLASS_PEANUT: conf,
+                                CLASS_BARE_SOIL: round(0.0 if foliage["has_foliage"] else 1.0 - conf, 4),
+                                CLASS_OTHER_PLANTS: round((1.0 - conf) if (not is_p and foliage["has_foliage"]) else 0.0, 4),
+                            },
                             "is_peanut": is_p,
+                            "is_bare_soil": p_cls == CLASS_BARE_SOIL,
+                            "is_other_plant": p_cls == CLASS_OTHER_PLANTS,
                             "peanut_confidence": conf,
-                            "label": SPECIES_PEANUT if is_p else SPECIES_BARE_SOIL,
+                            "label": SPECIES_PEANUT if is_p else (SPECIES_OTHER_PLANTS if p_cls == CLASS_OTHER_PLANTS else SPECIES_BARE_SOIL),
                             "vegetation_ratio": veg_ratio,
                         }
             except Exception as e:
                 logger.debug("Fallback vers ONNX/ExG après erreur YOLO : %s", e)
 
-        # Niveau 1A-2 : MobileNetV3-Small ONNX via OpenCV DNN (`[0: Arachide, 1: Sol Nu]`)
+        # Niveau 1A-2 : MobileNetV3-Small ONNX via OpenCV DNN
         if self.onnx_net is not None and self.onnx_loaded:
             try:
                 blob = cv2.dnn.blobFromImage(
@@ -204,6 +248,71 @@ class PeanutPlantClassifier:
                 logits = self.onnx_net.forward().flatten()
                 exp_l = np.exp(logits - np.max(logits))
                 probs = exp_l / np.sum(exp_l)
+
+                if len(probs) >= 3:
+                    p_arachide = float(probs[0])
+                    p_sol_nu = float(probs[1])
+                    p_autres = float(probs[2])
+
+                    # Garde rapide sol nu : absence totale de feuillage vert (< 3.5%) -> sol_nu
+                    if not foliage["has_foliage"]:
+                        adj_sol = max(p_sol_nu, 0.85)
+                        adj_ara = min(p_arachide * 0.25, 0.12)
+                        adj_aut = max(0.0, 1.0 - adj_sol - adj_ara)
+                        return {
+                            "predicted_class": CLASS_BARE_SOIL,
+                            "class_probabilities": {
+                                CLASS_PEANUT: round(adj_ara, 4),
+                                CLASS_BARE_SOIL: round(adj_sol, 4),
+                                CLASS_OTHER_PLANTS: round(adj_aut, 4),
+                            },
+                            "is_peanut": False,
+                            "is_bare_soil": True,
+                            "is_other_plant": False,
+                            "peanut_confidence": round(adj_ara, 4),
+                            "label": SPECIES_BARE_SOIL,
+                            "vegetation_ratio": veg_ratio,
+                            "onnx_score": round(p_arachide, 4),
+                            "exg_score": exg_score,
+                        }
+
+                    # Fusion pondérée ONNX + ExG pour la confiance arachide,
+                    # mais exigence stricte que p_arachide domine nettement p_autres et p_sol_nu !
+                    combined_peanut = float(np.clip(0.80 * p_arachide + 0.20 * exg_score, 0.0, 0.99))
+                    peanut_dominates = (
+                        p_arachide > p_autres
+                        and p_arachide > p_sol_nu
+                        and (p_arachide - p_autres) >= 0.08
+                    )
+                    is_p = bool(peanut_dominates and combined_peanut >= self.confidence_threshold)
+
+                    if is_p:
+                        pred_cls = CLASS_PEANUT
+                        lbl = SPECIES_PEANUT
+                    elif p_sol_nu > p_autres and p_sol_nu >= 0.50:
+                        pred_cls = CLASS_BARE_SOIL
+                        lbl = SPECIES_BARE_SOIL
+                    else:
+                        pred_cls = CLASS_OTHER_PLANTS
+                        lbl = SPECIES_OTHER_PLANTS
+
+                    return {
+                        "predicted_class": pred_cls,
+                        "class_probabilities": {
+                            CLASS_PEANUT: round(p_arachide, 4),
+                            CLASS_BARE_SOIL: round(p_sol_nu, 4),
+                            CLASS_OTHER_PLANTS: round(p_autres, 4),
+                        },
+                        "is_peanut": is_p,
+                        "is_bare_soil": pred_cls == CLASS_BARE_SOIL,
+                        "is_other_plant": pred_cls == CLASS_OTHER_PLANTS,
+                        "peanut_confidence": round(combined_peanut if is_p else p_arachide, 4),
+                        "label": lbl,
+                        "vegetation_ratio": veg_ratio,
+                        "onnx_score": round(p_arachide, 4),
+                        "exg_score": exg_score,
+                    }
+
                 if len(probs) >= 2:
                     p_onnx = float(probs[0])
                     if not foliage["has_foliage"]:
@@ -211,8 +320,17 @@ class PeanutPlantClassifier:
                     else:
                         combined_conf = float(np.clip(0.75 * p_onnx + 0.25 * exg_score, 0.0, 0.99))
                     is_p = bool(combined_conf >= self.confidence_threshold and foliage["has_foliage"])
+                    pred_cls = CLASS_PEANUT if is_p else CLASS_BARE_SOIL
                     return {
+                        "predicted_class": pred_cls,
+                        "class_probabilities": {
+                            CLASS_PEANUT: round(combined_conf, 4),
+                            CLASS_BARE_SOIL: round(1.0 - combined_conf, 4),
+                            CLASS_OTHER_PLANTS: 0.0,
+                        },
                         "is_peanut": is_p,
+                        "is_bare_soil": not is_p,
+                        "is_other_plant": False,
                         "peanut_confidence": round(combined_conf, 4),
                         "label": SPECIES_PEANUT if is_p else SPECIES_BARE_SOIL,
                         "vegetation_ratio": veg_ratio,
@@ -224,48 +342,98 @@ class PeanutPlantClassifier:
 
         # Niveau 1B : Repli OpenCV ExG + Contours pur
         is_p = bool(foliage["has_foliage"] and exg_score >= self.confidence_threshold)
+        pred_cls = CLASS_PEANUT if is_p else CLASS_BARE_SOIL
         return {
+            "predicted_class": pred_cls,
+            "class_probabilities": {
+                CLASS_PEANUT: round(exg_score, 4),
+                CLASS_BARE_SOIL: round(1.0 - exg_score, 4),
+                CLASS_OTHER_PLANTS: 0.0,
+            },
             "is_peanut": is_p,
+            "is_bare_soil": not is_p,
+            "is_other_plant": False,
             "peanut_confidence": round(exg_score, 4),
             "label": SPECIES_PEANUT if is_p else SPECIES_BARE_SOIL,
             "vegetation_ratio": veg_ratio,
             "exg_score": exg_score,
         }
 
+    def classify_crop(self, crop_bgr: np.ndarray) -> Dict[str, Any]:
+        """Classifie une vignette isolée (ex: candidat adventice inter-rang ou plant unique)."""
+        return self._score_single_crop(crop_bgr)
+
     def verify_peanut_crop(self, image_crops: List[np.ndarray]) -> Dict[str, Any]:
-        """Prend les vignettes (`ROI crops`) extraites par OpenCV et répond binaire :
-        - `is_peanut`: True si présence d'arachide confirmée, False si Sol Nu / fin de ligne
+        """Prend les vignettes (`ROI crops`) extraites par OpenCV et répond en 3 classes :
+        - `predicted_class`: `"arachide"` | `"sol_nu"` | `"autres_plantes"`
+        - `class_probabilities`: `{"arachide": float, "sol_nu": float, "autres_plantes": float}`
+        - `is_peanut`: True uniquement si la classe arachide domine et dépasse le seuil
         - `peanut_confidence`: float (0.0 à 1.0)
-        - `detected_species_label`: "Arachide détectée" | "Sol Nu — Fin de ligne d'arachide"
+        - `detected_species_label`: libellé lisible en français
         """
         if not image_crops:
             return {
+                "predicted_class": CLASS_BARE_SOIL,
+                "class_probabilities": {CLASS_PEANUT: 0.0, CLASS_BARE_SOIL: 1.0, CLASS_OTHER_PLANTS: 0.0},
                 "is_peanut": False,
+                "is_bare_soil": True,
+                "is_other_plant": False,
                 "peanut_confidence": 0.0,
                 "detected_species_label": SPECIES_BARE_SOIL,
                 "crops_analyzed": 0,
                 "model_backend": self.model_backend,
                 "onnx_loaded": self.onnx_loaded,
+                "num_classes": self.num_classes,
                 "per_crop": [],
             }
 
         crop_results: List[Dict[str, Any]] = [self._score_single_crop(crop) for crop in image_crops]
         peanut_votes = sum(1 for sc in crop_results if sc["is_peanut"])
-        veg_scores = [sc["peanut_confidence"] for sc in crop_results if sc["label"] == SPECIES_PEANUT]
+        other_votes = sum(1 for sc in crop_results if sc.get("is_other_plant", False))
+
+        avg_p_arachide = round(float(np.mean([sc["class_probabilities"][CLASS_PEANUT] for sc in crop_results])), 4)
+        avg_p_sol = round(float(np.mean([sc["class_probabilities"][CLASS_BARE_SOIL] for sc in crop_results])), 4)
+        avg_p_autres = round(float(np.mean([sc["class_probabilities"][CLASS_OTHER_PLANTS] for sc in crop_results])), 4)
+
+        veg_scores = [sc["peanut_confidence"] for sc in crop_results if sc["is_peanut"]]
         if veg_scores:
             avg_conf = round(float(np.mean(veg_scores)), 4)
         else:
             avg_conf = round(float(np.mean([sc["peanut_confidence"] for sc in crop_results])), 4)
 
-        is_peanut = bool(avg_conf >= self.confidence_threshold and peanut_votes >= 1)
-        final_label = SPECIES_PEANUT if is_peanut else SPECIES_BARE_SOIL
+        # Un rang n'est validé comme arachide que si les votes arachide dominent les votes adventices
+        is_peanut = bool(
+            peanut_votes >= 1
+            and peanut_votes >= other_votes
+            and avg_conf >= self.confidence_threshold
+            and avg_p_arachide >= avg_p_autres
+        )
+
+        if is_peanut:
+            pred_cls = CLASS_PEANUT
+            final_label = SPECIES_PEANUT
+        elif other_votes > 0 or (avg_p_autres > avg_p_sol and avg_p_autres >= 0.35):
+            pred_cls = CLASS_OTHER_PLANTS
+            final_label = SPECIES_OTHER_PLANTS
+        else:
+            pred_cls = CLASS_BARE_SOIL
+            final_label = SPECIES_BARE_SOIL
 
         return {
+            "predicted_class": pred_cls,
+            "class_probabilities": {
+                CLASS_PEANUT: avg_p_arachide,
+                CLASS_BARE_SOIL: avg_p_sol,
+                CLASS_OTHER_PLANTS: avg_p_autres,
+            },
             "is_peanut": is_peanut,
+            "is_bare_soil": pred_cls == CLASS_BARE_SOIL,
+            "is_other_plant": pred_cls == CLASS_OTHER_PLANTS,
             "peanut_confidence": avg_conf,
             "detected_species_label": final_label,
             "crops_analyzed": len(crop_results),
             "model_backend": self.model_backend,
             "onnx_loaded": self.onnx_loaded,
+            "num_classes": self.num_classes,
             "per_crop": crop_results,
         }

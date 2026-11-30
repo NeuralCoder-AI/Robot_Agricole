@@ -21,7 +21,15 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from backend.vision.peanut_classifier import PeanutPlantClassifier, SPECIES_PEANUT
+from backend.vision.peanut_classifier import (
+    CLASS_BARE_SOIL,
+    CLASS_OTHER_PLANTS,
+    CLASS_PEANUT,
+    PeanutPlantClassifier,
+    SPECIES_BARE_SOIL,
+    SPECIES_OTHER_PLANTS,
+    SPECIES_PEANUT,
+)
 from backend.vision.yolo_onnx_detector import (
     AGRI_OBSTACLE_COCO_CLASSES,
     MultiObjectCentroidTracker,
@@ -419,7 +427,7 @@ class RealVisionPipeline:
         elif mode == "OBSTACLE_AVOIDANCE":
             self._process_mission_obstacle_only(vis, w, h, telemetry)
 
-        # 4-bis. Validation Hybride Binaire OpenCV + MobileNetV3 ONNX (Arachide vs Sol Nu)
+        # 4-bis. Validation Hybride 3 Classes OpenCV + MobileNetV3 ONNX (Arachide vs Sol Nu vs Autres Plantes)
         telemetry["onnx_loaded"] = bool(getattr(self.peanut_classifier, "onnx_loaded", False))
         telemetry["model_backend"] = getattr(self.peanut_classifier, "model_backend", "")
         if mode in ("WEEDING", "RESEEDING"):
@@ -435,6 +443,8 @@ class RealVisionPipeline:
             telemetry["opencv_line_aligned"] = hybrid["opencv_line_aligned"]
             telemetry["is_peanut"] = hybrid["is_peanut"]
             telemetry["peanut_confidence"] = hybrid["peanut_confidence"]
+            telemetry["predicted_class"] = hybrid["predicted_class"]
+            telemetry["class_probabilities"] = hybrid["class_probabilities"]
             telemetry["detected_species_label"] = hybrid["detected_species_label"]
             telemetry["hybrid_hud_badge"] = hybrid["hud_badge"]
             telemetry["hybrid_boundary_alert"] = hybrid["hud_alert"]
@@ -1091,22 +1101,41 @@ class RealVisionPipeline:
 
         contours, _ = cv2.findContours(mask_weeds, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         weed_count = 0
+        confirmed_weeds_onnx = 0
         min_weed_area = max(45, int(w * h * 0.00018))
 
-        for cnt in contours:
-            area = cv2.contourArea(cnt)
-            if area < min_weed_area:
-                continue
+        sorted_weed_cnts = sorted(
+            [c for c in contours if cv2.contourArea(c) >= min_weed_area],
+            key=cv2.contourArea,
+            reverse=True,
+        )
 
+        for idx_c, cnt in enumerate(sorted_weed_cnts):
             bx, by, bw, bh = cv2.boundingRect(cnt)
             if by + bh < y_top or by > y_bot:
                 continue
 
+            weed_label = "ADVENTICE"
+            if idx_c < 3 and self.peanut_classifier.onnx_loaded and bw >= 18 and bh >= 18:
+                pad = max(8, int(max(bw, bh) * 0.25))
+                wx1 = max(0, bx - pad)
+                wy1 = max(0, by - pad)
+                wx2 = min(w, bx + bw + pad)
+                wy2 = min(h, by + bh + pad)
+                w_crop = src[wy1:wy2, wx1:wx2]
+                if w_crop.size > 0:
+                    w_clf = self.peanut_classifier.classify_crop(w_crop)
+                    p_aut = float(w_clf["class_probabilities"].get(CLASS_OTHER_PLANTS, 0.0))
+                    if w_clf["predicted_class"] == CLASS_OTHER_PLANTS:
+                        confirmed_weeds_onnx += 1
+                        weed_label = f"ADVENTICE {int(round(p_aut * 100))}%"
+
             weed_count += 1
             cv2.rectangle(vis, (bx, by), (bx + bw, by + bh), (0, 140, 255), 2)
-            cv2.putText(vis, "ADVENTICE", (bx, max(72, by - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 140, 255), 1)
+            cv2.putText(vis, weed_label, (bx, max(72, by - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 140, 255), 1)
 
         telemetry["weeds_detected_count"] = weed_count if found_crop_row else 0
+        telemetry["weeds_confirmed_onnx_count"] = confirmed_weeds_onnx if found_crop_row else 0
         telemetry["tines_m5_lowered"] = bool(found_crop_row and weed_count > 0)
         telemetry["cutter_m6_active"] = bool(found_crop_row and weed_count > 0)
 
@@ -1138,18 +1167,22 @@ class RealVisionPipeline:
         roi_box: Optional[Tuple[int, int, int, int]] = None,
         mission_type: str = "WEEDING",
     ) -> Dict[str, Any]:
-        """Double Validation Binaire Hybride : OpenCV (Alignement ExG) + MobileNetV3-Small ONNX (Arachide vs Sol Nu).
+        """Double Validation Hybride 3 Classes : OpenCV (Alignement ExG) + MobileNetV3-Small ONNX (Arachide vs Sol Nu vs Autres Plantes).
         Une ligne n'est validée (`is_valid_peanut_row == True`) QUE SI :
-            `opencv_line_aligned == True` ET `classifier.is_peanut == True` (`peanut_confidence >= 0.65`).
-        Dès que la ligne d'arachide laisse place au sol nu (`is_valid_peanut_row == False`), le robot s'arrête.
+            `opencv_line_aligned == True` ET `predicted_class == "arachide"` (`is_peanut == True`, `peanut_confidence >= 0.65`).
+        Un rang d'adventices (`autres_plantes`) ou de `sol_nu` est rejeté (`is_valid_peanut_row == False`).
         """
         if frame is None or frame.size == 0:
             return {
                 "is_valid_peanut_row": False,
                 "opencv_line_aligned": False,
                 "is_peanut": False,
+                "is_bare_soil": True,
+                "is_other_plant": False,
+                "predicted_class": CLASS_BARE_SOIL,
+                "class_probabilities": {CLASS_PEANUT: 0.0, CLASS_BARE_SOIL: 1.0, CLASS_OTHER_PLANTS: 0.0},
                 "peanut_confidence": 0.0,
-                "detected_species_label": "Sol Nu — Fin de ligne d'arachide",
+                "detected_species_label": SPECIES_BARE_SOIL,
                 "crops_count": 0,
                 "onnx_loaded": bool(getattr(self.peanut_classifier, "onnx_loaded", False)),
                 "hud_badge": "🛑 FIN DE LIGNE D'ARACHIDE : Sol nu détecté -> Arrêt / Demi-tour",
@@ -1251,24 +1284,45 @@ class RealVisionPipeline:
             if len(band_crops) >= len(crops):
                 crops = band_crops[:3]
 
-        # Étape 2 : Modèle Binaire MobileNetV3-Small ONNX / ExG (Arachide vs Sol Nu)
+        # Étape 2 : Modèle 3 Classes MobileNetV3-Small ONNX / ExG (Arachide vs Sol Nu vs Autres Plantes)
         clf_res = self.peanut_classifier.verify_peanut_crop(crops)
         is_peanut = bool(clf_res.get("is_peanut", False))
         peanut_conf = float(clf_res.get("peanut_confidence", 0.0))
-        species_label = str(clf_res.get("detected_species_label", "Sol Nu — Fin de ligne d'arachide"))
+        pred_cls = str(clf_res.get("predicted_class", CLASS_BARE_SOIL))
+        class_probs = dict(
+            clf_res.get(
+                "class_probabilities",
+                {CLASS_PEANUT: peanut_conf, CLASS_BARE_SOIL: 1.0 - peanut_conf, CLASS_OTHER_PLANTS: 0.0},
+            )
+        )
+        species_label = str(clf_res.get("detected_species_label", SPECIES_BARE_SOIL))
 
-        # Étape 3 : Décision Binaire Combinée (Alignement OpenCV + Arachide confirmée)
+        # Étape 3 : Décision Combinée 3 Classes (Alignement OpenCV + Arachide dominante confirmée)
         conf_thresh = getattr(self.peanut_classifier, "confidence_threshold", 0.65)
-        is_valid_peanut_row = bool(opencv_line_aligned and is_peanut and peanut_conf >= conf_thresh)
+        is_valid_peanut_row = bool(
+            opencv_line_aligned
+            and is_peanut
+            and pred_cls == CLASS_PEANUT
+            and peanut_conf >= conf_thresh
+        )
 
-        conf_pct = int(round(peanut_conf * 100))
+        p_ara_pct = int(round(float(class_probs.get(CLASS_PEANUT, peanut_conf)) * 100))
+        p_sol_pct = int(round(float(class_probs.get(CLASS_BARE_SOIL, 0.0)) * 100))
+        p_aut_pct = int(round(float(class_probs.get(CLASS_OTHER_PLANTS, 0.0)) * 100))
+
         if is_valid_peanut_row:
-            hud_badge = f"🥜 IA Botanique : Arachide détectée ({conf_pct}%) + 📐 OpenCV : Rang aligné"
+            hud_badge = f"🥜 Arachide {p_ara_pct}% | Adventice {p_aut_pct}% | Sol nu {p_sol_pct}% — Rang aligné"
             hud_alert = False
             boundary_action = "CONTINUE"
+        elif pred_cls == CLASS_OTHER_PLANTS:
+            species_label = SPECIES_OTHER_PLANTS
+            hud_badge = f"⚠️ Adventice {p_aut_pct}% | Arachide {p_ara_pct}% | Sol nu {p_sol_pct}% — Rang non-arachide détecté"
+            hud_alert = True
+            boundary_action = "NON_PEANUT_ROW"
         else:
-            species_label = "Sol Nu — Fin de ligne d'arachide"
-            hud_badge = "🛑 FIN DE LIGNE D'ARACHIDE : Sol nu détecté -> Arrêt / Demi-tour"
+            pred_cls = CLASS_BARE_SOIL
+            species_label = SPECIES_BARE_SOIL
+            hud_badge = f"🛑 FIN DE LIGNE D'ARACHIDE : Sol nu {p_sol_pct}% (Arachide {p_ara_pct}% | Adventice {p_aut_pct}%) -> Arrêt / Demi-tour"
             hud_alert = True
             boundary_action = "UTURN_LINE_END"
 
@@ -1276,6 +1330,10 @@ class RealVisionPipeline:
             "is_valid_peanut_row": is_valid_peanut_row,
             "opencv_line_aligned": opencv_line_aligned,
             "is_peanut": is_peanut,
+            "is_bare_soil": pred_cls == CLASS_BARE_SOIL,
+            "is_other_plant": pred_cls == CLASS_OTHER_PLANTS,
+            "predicted_class": pred_cls,
+            "class_probabilities": class_probs,
             "peanut_confidence": round(peanut_conf, 4),
             "detected_species_label": species_label,
             "crops_count": len(crops),
@@ -1336,16 +1394,23 @@ class RealVisionPipeline:
             1,
         )
 
-        # Badge Hybride Binaire (Arachide vs Sol Nu + OpenCV)
+        # Badge Hybride 3 Classes (Arachide / Sol nu / Adventice + OpenCV)
         hybrid_badge = telemetry.get("hybrid_hud_badge")
         if hybrid_badge and mode_str in ("WEEDING", "RESEEDING"):
             is_alert = bool(telemetry.get("hybrid_boundary_alert", False))
-            conf_pct = int(round(float(telemetry.get("peanut_confidence", 0.0)) * 100))
+            probs = telemetry.get("class_probabilities") or {}
+            p_ara = int(round(float(probs.get(CLASS_PEANUT, telemetry.get("peanut_confidence", 0.0))) * 100))
+            p_sol = int(round(float(probs.get(CLASS_BARE_SOIL, 0.0)) * 100))
+            p_aut = int(round(float(probs.get(CLASS_OTHER_PLANTS, 0.0)) * 100))
+            pred_cls = telemetry.get("predicted_class", CLASS_PEANUT if not is_alert else CLASS_BARE_SOIL)
             if not is_alert:
-                ascii_badge = f"IA Botanique : Arachide detectee ({conf_pct}%) + OpenCV : Rang aligne"
+                ascii_badge = f"Arachide {p_ara}% | Adventice {p_aut}% | Sol nu {p_sol}% — Rang aligne"
                 b_bg, b_fg = (12, 85, 35), (120, 255, 150)
+            elif pred_cls == CLASS_OTHER_PLANTS:
+                ascii_badge = f"Adventice {p_aut}% (Arachide {p_ara}% | Sol nu {p_sol}%) — Rang non-arachide"
+                b_bg, b_fg = (15, 85, 155), (120, 220, 255)
             else:
-                ascii_badge = "FIN DE LIGNE ARACHIDE : Sol nu detecte -> Arret / Demi-tour"
+                ascii_badge = f"Sol nu {p_sol}% (Arachide {p_ara}%) — FIN DE LIGNE ARACHIDE -> Arret"
                 b_bg, b_fg = (20, 20, 145), (150, 175, 255)
             cv2.rectangle(vis, (12, h - 42), (w - 12, h - 14), b_bg, -1)
             cv2.putText(vis, ascii_badge, (20, h - 22), cv2.FONT_HERSHEY_SIMPLEX, 0.45, b_fg, 2)

@@ -87,3 +87,34 @@ def test_inter_row_locking_accuracy():
     )
     assert abs(centered.get("heading_error_deg", 0.0)) < 2.0
     assert abs(centered.get("lateral_offset_m", 0.0)) < 0.025
+
+
+def test_weeding_3class_distinguishes_peanut_row_and_interrow_weeds():
+    """En désherbage réel, le rang central d'arachide est protégé tandis que les adventices inter-rangs sont confirmées par MobileNetV3 3 classes."""
+    from pathlib import Path
+    import cv2
+    from backend.vision.peanut_classifier import CLASS_PEANUT
+    from backend.vision.real_vision_pipeline import RealVisionPipeline
+
+    fix_dir = Path(__file__).resolve().parent / "fixtures" / "vision"
+    soil = cv2.resize(cv2.imread(str(fix_dir / "sol_nu_sample.jpg")), (640, 480), interpolation=cv2.INTER_AREA)
+    ara_patch = cv2.resize(cv2.imread(str(fix_dir / "arachide_sample.jpg")), (120, 100), interpolation=cv2.INTER_AREA)
+    weed_patch = cv2.resize(cv2.imread(str(fix_dir / "autres_plantes_sample.jpg")), (90, 90), interpolation=cv2.INTER_AREA)
+
+    frame = soil.copy()
+    for y_top in (160, 265, 370):
+        frame[y_top : y_top + 100, 320 - 60 : 320 + 60] = ara_patch
+    # Placer deux adventices dans les couloirs inter-rangs hors de la zone centrale protégée (±8.5%)
+    frame[240:330, 125:215] = weed_patch
+    frame[280:370, 425:515] = weed_patch
+
+    pipeline = RealVisionPipeline()
+    _, telem = pipeline.process_frame(frame, mission="WEEDING")
+
+    assert telem["row_detected"] is True
+    assert telem["is_valid_peanut_row"] is True
+    assert telem["predicted_class"] == CLASS_PEANUT
+    assert telem["weeds_detected_count"] >= 1
+    assert telem["weeds_confirmed_onnx_count"] >= 1
+    assert telem["tines_m5_lowered"] is True
+    assert telem["cutter_m6_active"] is True

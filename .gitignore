@@ -58,3 +58,7 @@ web-build/
 .DS_Store
 Thumbs.db
 
+# --- Datasets d'entraînement bruts & environnement d'entraînement local ---
+datasets/
+.venv_train/
+
