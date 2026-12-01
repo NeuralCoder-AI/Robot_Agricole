@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#070d17">
     <title>Télécommande Mobile Arachide — Robot Agricole ESP32-S3</title>
     <link rel="stylesheet" href="/static/css/mobile.css">
+    <link rel="stylesheet" href="/static/css/vision_lab.css">
     <script type="module" src="/static/js/mobile/mobile_main.js"></script>
 </head>
 
@@ -30,6 +31,7 @@
         <button id="tabBtnWeed" class="tab-btn active-weed">🌿 DÉSHERBAGE</button>
         <button id="tabBtnSeed" class="tab-btn">🌱 SEMENCE</button>
         <button id="tabBtnReseed" class="tab-btn">🔍 RÉVISION</button>
+        <button id="tabBtnVisionLab" class="tab-btn">🧪 LABO IA</button>
     </div>
 
     <div class="content">
@@ -169,6 +171,19 @@
                 </div>
                 <button class="tab-btn" style="background:#0e7490; color:#67e8f9; width:100%;"
                     onclick="wsClient.sendCommand('PULSE:8:60:400')">🌱 Impulsion Semoir M8 (400ms)</button>
+            </div>
+        </div>
+
+        <div id="viewVisionLab" style="display:none;">
+            <div class="card" style="margin-bottom:12px;">
+                <div class="card-title">
+                    <span>🧪 Labo Vision IA — Tester les Modèles</span>
+                    <button type="button" id="mobBtnBackFromLab"
+                        style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; border-radius:8px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">
+                        ← Retour au Menu
+                    </button>
+                </div>
+                <div id="mobileVisionLabMount"></div>
             </div>
         </div>
 

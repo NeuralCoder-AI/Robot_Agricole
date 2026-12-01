@@ -6,6 +6,8 @@
  * Étape 4 : Espace de Travail Épuré (Cockpit Caméra USB 78° / Scène 3D + Panneau unique de la mission choisie).
  */
 
+import { mountVisionLab } from "./vision_lab.js";
+
 export class WizardNavigator {
     constructor(options = {}) {
         this.currentStep = 1; // 1, 2, 3 ou 4 (4 = Workspace)
@@ -114,6 +116,8 @@ export class WizardNavigator {
         }
         const isUC = Boolean(this.robotUCMode || window.isRobotUCMode);
         this.currentStep = step;
+        const box = this.overlayEl ? this.overlayEl.querySelector('.wizard-box') : null;
+        if (box) box.style.maxWidth = '940px';
         const body = document.getElementById('wizardBody');
         const footer = document.getElementById('wizardFooter');
         const title = document.getElementById('wizardStepTitle');
@@ -189,9 +193,16 @@ export class WizardNavigator {
             `;
 
             footer.innerHTML = `
-                <div></div>
+                <button type="button" class="btn-wizard-back" id="btnOpenVisionLabStep1" style="border-color:rgba(56,189,248,0.45); color:#7dd3fc; font-size:12px;">
+                    🧪 Tester les Modèles IA (Import Photo)
+                </button>
                 <div style="font-size: 12px; color: #94a3b8;">Sélectionnez l'un des 3 modes pour continuer</div>
             `;
+
+            const btnLab1 = document.getElementById('btnOpenVisionLabStep1');
+            if (btnLab1) {
+                btnLab1.onclick = () => this.openVisionLab(1);
+            }
 
             document.getElementById('optSimOnly').onclick = () => {
                 this.executionMode = 'SIMULATION_ONLY';
@@ -403,6 +414,26 @@ export class WizardNavigator {
                         <div style="color: #94a3b8; font-weight: 700; font-size: 13px;">Ouvrir 4. Conduite Manuelle ➔</div>
                     </div>
                 </div>
+
+                <!-- Section distincte : Outils & Diagnostic IA -->
+                <div class="vlab-section-divider">
+                    <div class="vlab-section-header">
+                        <span class="vlab-section-title">🧪 Outils &amp; Diagnostic IA</span>
+                        <span class="vlab-section-hint">Inférence hors-ligne sans ESP32 ni caméra USB • Aucune commande moteur</span>
+                    </div>
+                    <button type="button" class="vlab-menu-card" id="btnOpenVisionLabStep3">
+                        <div class="vlab-menu-card-left">
+                            <div class="vlab-menu-icon">🧪</div>
+                            <div>
+                                <div class="vlab-menu-title">🧪 Tester les Modèles IA (Import Photo)</div>
+                                <div class="vlab-menu-desc">
+                                    Importez une photo (PC ou smartphone) pour tester en direct <strong>MobileNetV3-Small (3 classes ONNX)</strong>, le masque végétation <strong>ExG/HSV</strong> et <strong>YOLOv8n</strong>.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="vlab-menu-cta">Ouvrir le Labo IA ➔</div>
+                    </button>
+                </div>
             `;
 
             if (isUC) {
@@ -437,6 +468,11 @@ export class WizardNavigator {
                     this.selectMissionAndOpenWorkspace(mission);
                 };
             });
+
+            const btnOpenLab3 = document.getElementById('btnOpenVisionLabStep3');
+            if (btnOpenLab3) {
+                btnOpenLab3.onclick = () => this.openVisionLab(3);
+            }
 
         } else if (step === 4) {
             // Étape 4 : Fermer le modal du wizard et afficher l'espace de travail épuré
@@ -517,9 +553,14 @@ export class WizardNavigator {
         `;
 
         footer.innerHTML = `
-            <button type="button" class="btn-wizard-back" id="btnWizUcVisionDryRun" style="border-color:transparent; color:#94a3b8; font-size:12px; text-decoration:underline;">
-                Continuer en Mode Test Vision sans ESP32
-            </button>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="btn-wizard-back" id="btnWizUcVisionDryRun" style="border-color:transparent; color:#94a3b8; font-size:12px; text-decoration:underline;">
+                    Continuer en Mode Test Vision sans ESP32
+                </button>
+                <button type="button" class="btn-wizard-back" id="btnWizUcOpenVisionLab" style="border-color:rgba(56,189,248,0.45); color:#7dd3fc; font-size:12px;">
+                    🧪 Labo Vision IA (Import Photo)
+                </button>
+            </div>
             <button type="button" class="btn-wizard-next" id="btnWizUcNextCamera" ${!this.hwConnected ? 'disabled' : ''}>
                 Suivant : Réglage Caméra →
             </button>
@@ -642,6 +683,10 @@ export class WizardNavigator {
         document.getElementById('btnWizUcVisionDryRun').onclick = () => {
             this.goToStep(2);
         };
+        const btnUcLab = document.getElementById('btnWizUcOpenVisionLab');
+        if (btnUcLab) {
+            btnUcLab.onclick = () => this.openVisionLab(1);
+        }
         nextCamBtn.onclick = () => {
             if (this.hwConnected) {
                 this.goToStep(2);
@@ -1041,6 +1086,56 @@ export class WizardNavigator {
         };
 
         loadDevicesAndConfig();
+    }
+
+    openVisionLab(returnStep = 3) {
+        if (window.isMissionRunning) {
+            if (typeof window.showMissionLockAlert === 'function') {
+                window.showMissionLockAlert();
+            }
+            return;
+        }
+        this.createWizardDOM();
+        this.currentStep = 'vision_lab';
+        this.overlayEl.style.display = 'flex';
+        const box = this.overlayEl.querySelector('.wizard-box');
+        if (box) box.style.maxWidth = '1060px';
+
+        for (let i = 1; i <= 3; i++) {
+            const dot = document.getElementById(`wizardDot${i}`);
+            if (dot) dot.className = 'wizard-step-dot';
+        }
+
+        const title = document.getElementById('wizardStepTitle');
+        const subtitle = document.getElementById('wizardStepSubtitle');
+        const body = document.getElementById('wizardBody');
+        const footer = document.getElementById('wizardFooter');
+
+        if (title) title.innerHTML = '🧪 Labo Vision IA — Tester les Modèles';
+        if (subtitle) {
+            subtitle.innerText = 'Testez en direct MobileNetV3-Small (3 classes ONNX) + ExG/HSV + YOLOv8n sur une photo importée — sans ESP32, sans caméra USB, zéro commande moteur.';
+        }
+
+        mountVisionLab(body, { compact: false });
+
+        if (footer) {
+            const extraStep1Btn = returnStep === 1
+                ? `<button type="button" class="btn-wizard-back" id="btnVlabBackStep1">← Retour Étape 1</button>`
+                : '';
+            footer.innerHTML = `
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn-wizard-back" id="btnVlabBackMenu" style="border-color:#38bdf8; color:#7dd3fc; font-weight:800;">
+                        ← Retour au Menu Principal
+                    </button>
+                    ${extraStep1Btn}
+                </div>
+                <div style="font-size:11.5px; color:#6ee7b7; font-weight:700;">🔒 Mode Lecture Seule IA — Aucune commande moteur envoyée</div>
+            `;
+            const backMenuBtn = document.getElementById('btnVlabBackMenu');
+            if (backMenuBtn) backMenuBtn.onclick = () => this.goToStep(3);
+            const backStep1Btn = document.getElementById('btnVlabBackStep1');
+            if (backStep1Btn) backStep1Btn.onclick = () => this.goToStep(1);
+        }
     }
 
     selectMissionAndOpenWorkspace(missionName) {

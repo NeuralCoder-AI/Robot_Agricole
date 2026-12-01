@@ -5,14 +5,20 @@
 
 import { wsClient } from "../core/ws_client.js";
 import { stateStore } from "../core/state_store.js";
+import { mountVisionLab } from "../ui/vision_lab.js";
 
 export function initMobileMissions() {
     const tabWeed = document.getElementById("tabBtnWeed");
     const tabSeed = document.getElementById("tabBtnSeed");
     const tabReseed = document.getElementById("tabBtnReseed");
+    const tabVisionLab = document.getElementById("tabBtnVisionLab");
     const viewWeed = document.getElementById("viewWeeding");
     const viewSeed = document.getElementById("viewSeeding");
     const viewReseed = document.getElementById("viewReseeding");
+    const viewVisionLab = document.getElementById("viewVisionLab");
+    const mobileLabMount = document.getElementById("mobileVisionLabMount");
+    const btnBackFromLab = document.getElementById("mobBtnBackFromLab");
+    let mobileLabMounted = false;
 
     const isLockedByActiveMission = () => {
         const st = stateStore.getState();
@@ -21,22 +27,28 @@ export function initMobileMissions() {
 
     const switchTab = (activeTab, activeView) => {
         if (isLockedByActiveMission()) return;
-        [tabWeed, tabSeed, tabReseed].forEach(t => {
+        [tabWeed, tabSeed, tabReseed, tabVisionLab].forEach(t => {
             if (t) {
                 t.classList.remove("active-weed");
                 t.classList.remove("active-seed");
             }
         });
-        [viewWeed, viewSeed, viewReseed].forEach(v => {
+        [viewWeed, viewSeed, viewReseed, viewVisionLab].forEach(v => {
             if (v) v.style.display = "none";
         });
         if (activeTab) activeTab.classList.add("active-weed");
         if (activeView) activeView.style.display = "block";
+        if (activeView === viewVisionLab && mobileLabMount && !mobileLabMounted) {
+            mountVisionLab(mobileLabMount, { compact: true });
+            mobileLabMounted = true;
+        }
     };
 
     if (tabWeed) tabWeed.addEventListener("click", () => switchTab(tabWeed, viewWeed));
     if (tabSeed) tabSeed.addEventListener("click", () => switchTab(tabSeed, viewSeed));
     if (tabReseed) tabReseed.addEventListener("click", () => switchTab(tabReseed, viewReseed));
+    if (tabVisionLab) tabVisionLab.addEventListener("click", () => switchTab(tabVisionLab, viewVisionLab));
+    if (btnBackFromLab) btnBackFromLab.addEventListener("click", () => switchTab(tabWeed, viewWeed));
 
     // Abonnement aux métriques de révision
     stateStore.subscribe((state) => {

@@ -1,11 +1,16 @@
 """backend/api/routes.py - Routes REST et WebSocket /ws."""
 import asyncio
+import base64
 import json
 import logging
+from pathlib import Path
+import threading
 import time
 from typing import Any, Dict, List, Optional
 import anyio
-from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
+import cv2
+import numpy as np
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -235,6 +240,162 @@ def get_camera_stream():
         camera_manager.generate_mjpeg_stream(),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
+
+
+_VISION_LAB_LOCK = threading.Lock()
+_VISION_LAB_MAX_BYTES = 10 * 1024 * 1024  # 10 Mo
+_VISION_LAB_ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+_VISION_LAB_ALLOWED_MIMES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+_VISION_LAB_LABELS = {
+    "arachide": "Arachide (Arachis hypogaea)",
+    "sol_nu": "Sol nu",
+    "autres_plantes": "Autres plantes / Adventices",
+}
+
+
+def _run_vision_lab_inference(raw_bytes: bytes, run_yolo: bool = True) -> Dict[str, Any]:
+    """Exécute l'inférence réelle (MobileNetV3 3 classes ONNX + ExG/HSV + YOLOv8n optionnel)
+    sur une image importée, sans aucune action moteur ni dépendance caméra/ESP32.
+    """
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+    img_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img_bgr is None or img_bgr.size == 0:
+        raise ValueError("Impossible de décoder l'image (fichier corrompu ou format non supporté).")
+
+    h_orig, w_orig = img_bgr.shape[:2]
+    pipeline = camera_manager.pipeline
+    classifier = pipeline.peanut_classifier
+
+    # 1. Inférence réelle MobileNetV3-Small 3 classes ONNX (mesure latence CPU exacte)
+    with _VISION_LAB_LOCK:
+        t0 = time.perf_counter()
+        cls_res = classifier.classify_crop(img_bgr)
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    probs_raw = cls_res.get("class_probabilities") or {}
+    probabilities = {
+        "arachide": round(float(probs_raw.get("arachide", 0.0)), 4),
+        "sol_nu": round(float(probs_raw.get("sol_nu", 0.0)), 4),
+        "autres_plantes": round(float(probs_raw.get("autres_plantes", 0.0)), 4),
+    }
+    predicted_class = str(cls_res.get("predicted_class", "sol_nu"))
+    if predicted_class not in _VISION_LAB_LABELS:
+        predicted_class = max(probabilities, key=probabilities.get)
+    predicted_label = _VISION_LAB_LABELS[predicted_class]
+    confidence = round(float(probabilities.get(predicted_class, 0.0)), 4)
+
+    # 2. Masque végétation ExG / HSV identique à RealVisionPipeline
+    veg_mask = pipeline._compute_vegetation_mask(img_bgr)
+    veg_ratio_pct = round(100.0 * float(np.count_nonzero(veg_mask)) / float(max(1, veg_mask.size)), 2)
+
+    # 3. Détection d'obstacles YOLOv8n ONNX (optionnelle)
+    yolo_detections: List[Dict[str, Any]] = []
+    yolo_latency_ms: Optional[float] = None
+    if run_yolo:
+        t_y0 = time.perf_counter()
+        raw_dets = pipeline.detect_objects_onnx(img_bgr, conf_thresh=0.35, nms_thresh=0.45)
+        yolo_latency_ms = round((time.perf_counter() - t_y0) * 1000.0, 2)
+        for det in raw_dets:
+            bbox = det.get("bbox") or det.get("xyxy") or [0.0, 0.0, 0.0, 0.0]
+            yolo_detections.append({
+                "class_name": str(det.get("class_name", "obstacle")),
+                "confidence": round(float(det.get("conf", 0.0)), 4),
+                "bbox": [round(float(v), 1) for v in bbox[:4]],
+                "is_mobile": bool(det.get("is_mobile_class", False)),
+            })
+
+    # 4. Génération de l'aperçu annoté (max 800 px de large) : overlay ExG léger + boîtes YOLO
+    max_w = 800
+    if w_orig > max_w:
+        scale = max_w / float(w_orig)
+        new_w = max_w
+        new_h = max(1, int(round(h_orig * scale)))
+        vis = cv2.resize(img_bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        mask_vis = cv2.resize(veg_mask, (new_w, new_h), interpolation=cv2.INTER_NEAREST)
+    else:
+        scale = 1.0
+        vis = img_bgr.copy()
+        mask_vis = veg_mask
+
+    # Overlay vert léger sur la végétation ExG/HSV
+    green_layer = vis.copy()
+    green_layer[mask_vis > 0] = (45, 215, 75)
+    vis = cv2.addWeighted(green_layer, 0.28, vis, 0.72, 0.0)
+
+    # Dessin des boîtes YOLOv8n détectées
+    for det in yolo_detections:
+        x1, y1, x2, y2 = [int(round(v * scale)) for v in det["bbox"]]
+        color = (60, 68, 244) if det["is_mobile"] else (248, 189, 56)
+        cv2.rectangle(vis, (x1, y1), (x2, y2), color, 2)
+        tag = f"{det['class_name']} {int(round(det['confidence'] * 100))}%"
+        (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.52, 1)
+        ty = max(th + 6, y1 - 4)
+        cv2.rectangle(vis, (x1, ty - th - 6), (x1 + tw + 8, ty + 2), color, -1)
+        cv2.putText(vis, tag, (x1 + 4, ty - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (15, 23, 42), 1, cv2.LINE_AA)
+
+    ok_enc, jpg_buf = cv2.imencode(".jpg", vis, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
+    annotated_b64 = (
+        "data:image/jpeg;base64," + base64.b64encode(jpg_buf.tobytes()).decode("ascii")
+        if ok_enc
+        else None
+    )
+
+    return {
+        "predicted_class": predicted_class,
+        "predicted_label": predicted_label,
+        "confidence": confidence,
+        "probabilities": probabilities,
+        "veg_ratio": veg_ratio_pct,
+        "latency_ms": latency_ms,
+        "yolo_latency_ms": yolo_latency_ms,
+        "image_size": {"width": w_orig, "height": h_orig},
+        "model_info": {
+            "model_file": classifier.onnx_weights_path.name,
+            "model_backend": classifier.model_backend,
+            "onnx_loaded": bool(classifier.onnx_loaded),
+            "num_classes": int(classifier.num_classes),
+            "input_resolution": "224x224",
+            "yolo_model": str(pipeline.yolo_model_name),
+            "yolo_loaded": bool(pipeline.yolo_onnx_loaded),
+        },
+        "yolo_detections": yolo_detections,
+        "annotated_image_b64": annotated_b64,
+    }
+
+
+@router.post("/api/vision/test-image")
+async def post_vision_test_image(
+    file: UploadFile = File(...),
+    run_yolo: bool = Form(True),
+):
+    """Labo Vision IA — Teste une image importée sur les vrais modèles embarqués
+    (`mobilenetv3_peanut.onnx` 3 classes + ExG/HSV + `yolov8n.onnx`), sans aucune action moteur.
+    """
+    filename = (file.filename or "").strip()
+    ext = Path(filename).suffix.lower() if filename else ""
+    content_type = (file.content_type or "").lower().split(";")[0].strip()
+
+    ext_ok = bool(ext and ext in _VISION_LAB_ALLOWED_EXTS)
+    mime_ok = bool(content_type and content_type in _VISION_LAB_ALLOWED_MIMES)
+    if (ext and not ext_ok) or (not ext and content_type and not mime_ok):
+        raise HTTPException(
+            status_code=400,
+            detail="Format de fichier non supporté. Formats acceptés : JPG, JPEG, PNG, WEBP.",
+        )
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Le fichier image est vide.")
+    if len(raw_bytes) > _VISION_LAB_MAX_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail="Image trop volumineuse (taille maximale autorisée : 10 Mo).",
+        )
+
+    try:
+        return await asyncio.to_thread(_run_vision_lab_inference, raw_bytes, bool(run_yolo))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 

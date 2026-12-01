@@ -135,11 +135,11 @@ header {
     cursor: pointer;
 }
 
-/* 3 onglets parfaitement alignés sur 1 seule ligne */
+/* 4 onglets alignés sur 1 seule ligne (3 missions + Labo IA) */
 .tabs-bar {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
     padding: 0 12px 10px 12px;
     background: rgba(9, 15, 28, 0.92);
     border-bottom: 1px solid var(--border);
